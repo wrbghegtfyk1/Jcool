@@ -216,7 +216,7 @@ async function startSetup() {
   const b = BRAINS[brainKey];
   $("small").textContent = { big: "Use the smaller, faster brain instead", small: "Use the tiny brain instead (for older iPads)", tiny: "Try the big, smartest brain again" }[brainKey];
   let note = ""; try { note = sessionStorage.getItem("jcool_note") || ""; sessionStorage.removeItem("jcool_note"); } catch (e) {}
-  if (note) $("serr").textContent = note;
+  if (note) { $("serr").textContent = note; window.__note = note; }
   let cached = false;
   try { cached = await webllm.hasModelInCache(modelId()); } catch (e) {}
   if (cached) {
@@ -282,6 +282,9 @@ function openChat() {
   if (!$("log").children.length)
     addJcool("Hi, I'm JCool! I'm running right here on your iPad, so I work even when the laptop is off. Code is my speciality, but ask me anything. Ask me for a web page or mini game and you'll get a Preview button.");
   setTimeout(() => $("box").focus(), 50);
+  if (window.__note) { addJcool("(" + window.__note + ")"); window.__note = ""; }
+  let pending = ""; try { pending = sessionStorage.getItem("jcool_pending") || ""; sessionStorage.removeItem("jcool_pending"); } catch (e) {}
+  if (pending) { $("box").value = pending; setTimeout(send, 300); }
 }
 
 function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -367,9 +370,31 @@ async function send() {
       if (now - last > 80) { body.innerHTML = render(answer || "..."); scroll(); last = now; }
     }
   } catch (e) {
-    answer += "\n[JCool's brain hit a problem: " + (e && e.message || e) + "]";
+    const msg = String(e && e.message || e);
+    if (/dispose|lost/i.test(msg) || !engine) {
+      // the iPad took the graphics memory back: wake the brain up again and ask once more
+      let lost = 0; try { lost = +(sessionStorage.getItem("jcool_lost") || 0) + 1; sessionStorage.setItem("jcool_lost", lost); } catch (x) {}
+      if (lost >= 3) {
+        try { sessionStorage.setItem("jcool_lost", "0"); } catch (x) {}
+        body.innerHTML = render("[This iPad keeps running out of graphics memory. Close all other apps (swipe them away), restart the iPad, then open JCool again.]");
+        busy = false; $("send").textContent = "Send";
+        return;
+      }
+      if (lost >= 2 && brainKey !== "tiny") {
+        const from = BRAINS[brainKey].name;
+        brainKey = NEXT[brainKey]; store.set("jcool_brain", brainKey);
+        try { sessionStorage.setItem("jcool_lost", "0");
+              sessionStorage.setItem("jcool_note", from + " kept running out of memory on this iPad, so JCool switched to the " + BRAINS[brainKey].name + "."); } catch (x) {}
+      }
+      try { sessionStorage.setItem("jcool_pending", text); } catch (x) {}
+      body.innerHTML = '<span class="thinking">The iPad needed its memory back - waking JCool up again...</span>';
+      setTimeout(() => location.reload(), 600);
+      return;
+    }
+    answer += "\n[JCool's brain hit a problem: " + msg + "]";
   }
   if (!answer) answer = "[No answer - try again.]";
+  else { try { sessionStorage.setItem("jcool_lost", "0"); } catch (x) {} }
   body.innerHTML = render(answer);
   history.push({ role: "assistant", content: answer });
   busy = false; $("send").textContent = "Send";
