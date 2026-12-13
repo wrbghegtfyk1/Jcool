@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JCool">
+<meta name="theme-color" content="#0d1117">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>JCool</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#2a313c; --text:#dde3ea; --dim:#8b95a3; --accent:#61c7ff; --you:#ffd173; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; }
+  .center { align-items:center; justify-content:center; padding:24px; gap:16px; text-align:center; }
+  .logo { width:120px; height:120px; filter: drop-shadow(0 0 18px rgba(130,120,255,.35)); }
+  h1 { margin:0; font-size:44px; letter-spacing:1px; }
+  h2 { margin:0; font-size:26px; }
+  .sub { color:var(--dim); margin-top:-8px; max-width:520px; }
+  input[type=password] { width:min(340px, 90vw); padding:14px 16px; font-size:20px; text-align:center;
+    background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; outline:none; }
+  input[type=password]:focus { border-color:var(--accent); }
+  button { font:inherit; border:0; border-radius:12px; padding:12px 20px; background:#24476a; color:white; cursor:pointer; }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.5; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--dim); padding:8px 12px; }
+  .link { background:none; color:var(--accent); padding:4px; text-decoration:underline; }
+  .err { color:#ff7b7b; min-height:1.5em; max-width:520px; }
+  .bar-out { width:min(420px, 86vw); height:14px; border-radius:7px; background:var(--panel); border:1px solid var(--line); overflow:hidden; }
+  .bar-in { height:100%; width:0%; background:linear-gradient(90deg,#ff5f6d,#ffc371,#7cff6b,#61c7ff,#a777ff); transition:width .3s; }
+  #ptext { color:var(--dim); font-size:14px; max-width:520px; min-height:2.8em; }
+  header { display:flex; align-items:center; gap:10px; padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--line); background:var(--panel); }
+  header img { width:34px; height:34px; }
+  header b { font-size:20px; flex:1; }
+  #light { font-size:12px; color:#73e08a; white-space:nowrap; }
+  #log { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:12px; -webkit-overflow-scrolling:touch; }
+  .msg { max-width:min(760px, 92%); padding:10px 14px; border-radius:16px; white-space:pre-wrap; word-wrap:break-word; }
+  .you { align-self:flex-end; background:#2b2414; border:1px solid #4d3f1c; }
+  .jcool { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
+  .who { font-weight:700; font-size:13px; margin-bottom:2px; }
+  .you .who { color:var(--you); } .jcool .who { color:var(--accent); }
+  .thinking { color:var(--dim); font-style:italic; }
+  pre { position:relative; background:#05080c; border:1px solid var(--line); border-radius:10px; padding:12px; padding-top:34px; margin:8px 0;
+    overflow-x:auto; white-space:pre; font: 13.5px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre .copy { position:absolute; top:6px; right:6px; font-size:12px; padding:4px 9px; background:#1f3550; border-radius:8px; }
+  pre .preview { position:absolute; top:6px; right:62px; font-size:12px; padding:4px 9px; background:#6b4f12; border-radius:8px; }
+  code.inline { background:#1d232c; padding:1px 5px; border-radius:5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.92em; }
+  footer { display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--panel); }
+  textarea { flex:1; resize:none; max-height:40vh; min-height:46px; padding:12px 14px; font:inherit; color:var(--text);
+    background:var(--bg); border:1px solid var(--line); border-radius:14px; outline:none; }
+  textarea:focus { border-color:var(--accent); }
+  #send { min-width:72px; }
+  .hidden { display:none !important; }
+  #viewer, #menu { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; }
+  #viewer { background:#000; }
+  #viewer .vbar { display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px; background:var(--panel); }
+  #viewer .vbar b { flex:1; }
+  #viewer iframe { flex:1; border:0; background:#fff; width:100%; }
+  #menu { background:rgba(0,0,0,.6); align-items:center; justify-content:center; }
+  #menu .box { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; width:min(420px, 90vw);
+    display:flex; flex-direction:column; gap:10px; }
+  #menu .small { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+
+<!-- 1. password -->
+<div id="login" class="screen center">
+  <img class="logo" src="icon.png" alt="">
+  <h1>JCool</h1>
+  <div class="sub">the AI from Sethuraman Studios &middot; made for code &middot; iPad edition</div>
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="unlock">Unlock</button>
+  <div id="err" class="err"></div>
+</div>
+
+<!-- 2. brain download / loading -->
+<div id="setup" class="screen center hidden">
+  <img class="logo" src="icon.png" alt="">
+  <h2 id="stitle">JCool's brain</h2>
+  <div id="sdesc" class="sub"></div>
+  <div class="bar-out"><div id="pbar" class="bar-in"></div></div>
+  <div id="ptext"></div>
+  <button id="go">Download brain</button>
+  <button id="small" class="link">Use the smaller, faster brain instead</button>
+  <div id="serr" class="err"></div>
+</div>
+
+<!-- 3. chat -->
+<div id="chat" class="screen hidden">
+  <header>
+    <img src="icon.png" alt="">
+    <b>JCool</b>
+    <span id="light">on this iPad</span>
+    <button class="ghost" id="newchat">New chat</button>
+    <button class="ghost" id="menubtn">&#8943;</button>
+  </header>
+  <div id="log"></div>
+  <footer>
+    <textarea id="box" rows="1" placeholder="Ask JCool anything - code is its speciality"></textarea>
+    <button id="send">Send</button>
+  </footer>
+</div>
+
+<div id="viewer" class="hidden">
+  <div class="vbar"><b id="vtitle">Preview</b><button class="ghost" id="vclose">Close</button></div>
+  <iframe id="vframe" sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>
+</div>
+
+<div id="menu" class="hidden">
+  <div class="box">
+    <b>JCool settings</b>
+    <div class="small" id="minfo"></div>
+    <button id="switchbrain">Switch brain</button>
+    <button id="delbrain" style="background:#5a2a2a">Delete the brain from this iPad</button>
+    <button id="lock" class="ghost">Lock JCool</button>
+    <button id="mclose" class="ghost">Close</button>
+  </div>
+</div>
+
+<script type="module">
+import * as webllm from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+
+// Same password as Sethuraman Studios. Only a salted hash is stored here.
+const PASS_SALT = "bb32ababf79d01c701a168117ed98e4d";
+const PASS_HASH = "0646b43f79aa407ef39966158ed4bc9505e009b8c175ba3970f87b2599258274";
+
+const BRAINS = {
+  big:   { name: "JCool brain (3B coder)", size: "about 1.7 GB", f16: "Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC",   f32: "Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC" },
+  small: { name: "JCool mini brain (1.5B coder)", size: "about 0.9 GB", f16: "Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC", f32: "Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC" },
+};
+
+const SYSTEM = `You are JCool, an AI assistant made by Sethuraman Studios, running entirely on the user's iPad. You specialise in code - Sethuraman Studios is a game engine built on Godot 4.7, so GDScript matters most, but you know every language - and you are also happy to help with anything else: questions, explanations, writing, ideas, maths, planning, homework help and everyday chat.
+Be friendly, clear and practical. Keep answers short unless the person wants detail. When there is code, put it in fenced code blocks with the language name.
+You cannot reach the laptop or the Sethuraman Studios editor from here - if the person wants changes made there, give them the code to paste in.
+ARTIFACTS: when the person wants something to look at or play with - a web page, a mini game, an app, a chart, a diagram, a poster - make it as ONE self-contained HTML file (CSS and JavaScript inside it, no outside files) in a \`\`\`html code block. It appears with a "Preview" button. Give it a short title on the first line as an HTML comment: <!-- title: My Thing -->`;
+
+let engine = null;
+let history = [];
+let busy = false;
+let stopFlag = false;
+let f16 = true;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+let brainKey = store.get("jcool_brain", "big");
+
+function show(which) {
+  for (const s of ["login", "setup", "chat"]) $(s).classList.toggle("hidden", s !== which);
+  if (which === "login") setTimeout(() => $("pw").focus(), 50);
+}
+
+// ---------- 1. password ----------
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+let tries = 0, lockedUntil = 0;
+async function unlock() {
+  $("err").textContent = "";
+  if (Date.now() < lockedUntil) { $("err").textContent = "Too many tries. Wait " + Math.ceil((lockedUntil - Date.now()) / 1000) + " s."; return; }
+  if (!window.crypto || !crypto.subtle) { $("err").textContent = "Open JCool from its https link."; return; }
+  const ok = (await sha256(PASS_SALT + $("pw").value)) === PASS_HASH;
+  $("pw").value = "";
+  if (!ok) {
+    tries++;
+    if (tries >= 5) { tries = 0; lockedUntil = Date.now() + 60000; $("err").textContent = "Too many tries. Locked for 60 s."; }
+    else $("err").textContent = "Wrong password.";
+    return;
+  }
+  try { sessionStorage.setItem("jcool_ok", "1"); } catch (e) {}
+  startSetup();
+}
+
+// ---------- 2. brain ----------
+async function gpuCheck() {
+  if (!navigator.gpu) return "no-webgpu";
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return "no-adapter";
+    f16 = adapter.features.has("shader-f16");
+    return "ok";
+  } catch (e) { return "no-adapter"; }
+}
+function modelId() { const b = BRAINS[brainKey]; return f16 ? b.f16 : b.f32; }
+
+async function startSetup() {
+  show("setup");
+  $("serr").textContent = ""; $("ptext").textContent = "";
+  $("pbar").style.width = "0%";
+  const g = await gpuCheck();
+  if (g !== "ok") {
+    $("stitle").textContent = "This browser can't run JCool's brain";
+    $("sdesc").innerHTML = "JCool's free brain needs <b>WebGPU</b>. Update your iPad to the newest iPadOS (Settings &rarr; General &rarr; Software Update), then open JCool again. " +
+      "If it still says this: Settings &rarr; Apps &rarr; Safari &rarr; Advanced &rarr; Feature Flags &rarr; turn on <b>WebGPU</b>.";
+    $("go").classList.add("hidden"); $("small").classList.add("hidden");
+    return;
+  }
+  $("go").classList.remove("hidden"); $("small").classList.remove("hidden");
+  const b = BRAINS[brainKey];
+  $("small").textContent = brainKey === "big" ? "Use the smaller, faster brain instead" : "Use the bigger, smarter brain instead";
+  let cached = false;
+  try { cached = await webllm.hasModelInCache(modelId()); } catch (e) {}
+  if (cached) {
+    $("stitle").textContent = "Waking JCool up...";
+    $("sdesc").textContent = b.name + " is already on this iPad. No internet needed.";
+    $("go").classList.add("hidden"); $("small").classList.add("hidden");
+    loadBrain();
+  } else {
+    $("stitle").textContent = "Download JCool's brain";
+    $("sdesc").innerHTML = "This happens <b>once</b>. " + b.name + " is " + b.size + " and is stored on this iPad. " +
+      "After that JCool works with the laptop off, even with no internet.<br>Use Wi-Fi, keep the iPad plugged in, and keep this screen open until it's done.";
+    $("go").textContent = "Download brain (" + b.size + ")";
+  }
+}
+
+async function loadBrain() {
+  $("go").disabled = true; $("small").classList.add("hidden");
+  $("serr").textContent = "";
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  try {
+    if (engine) { try { await engine.unload(); } catch (e) {} engine = null; }
+    engine = await webllm.CreateMLCEngine(modelId(), {
+      initProgressCallback: (p) => {
+        $("pbar").style.width = Math.round((p.progress || 0) * 100) + "%";
+        $("ptext").textContent = p.text || "";
+      },
+    });
+    $("go").disabled = false;
+    openChat();
+  } catch (e) {
+    $("go").disabled = false; $("go").classList.remove("hidden"); $("go").textContent = "Try again";
+    $("small").classList.remove("hidden");
+    const msg = String(e && e.message || e);
+    if (/fetch|network|Failed to fetch|NetworkError/i.test(msg))
+      $("serr").textContent = "The download stopped (no internet?). Connect to Wi-Fi and tap Try again - it carries on where it stopped.";
+    else if (/memory|OOM|device lost|lost/i.test(msg))
+      $("serr").textContent = "The iPad ran out of memory for this brain. Close other apps and try again, or use the smaller brain.";
+    else $("serr").textContent = "Something went wrong: " + msg;
+  }
+}
+
+$("go").onclick = loadBrain;
+$("small").onclick = () => { brainKey = brainKey === "big" ? "small" : "big"; store.set("jcool_brain", brainKey); startSetup(); };
+
+// ---------- 3. chat ----------
+function openChat() {
+  show("chat");
+  $("light").textContent = "on this iPad" + (brainKey === "small" ? " (mini)" : "");
+  if (!$("log").children.length)
+    addJcool("Hi, I'm JCool! I'm running right here on your iPad, so I work even when the laptop is off. Code is my speciality, but ask me anything. Ask me for a web page or mini game and you'll get a Preview button.");
+  setTimeout(() => $("box").focus(), 50);
+}
+
+function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+// markdown-lite: ``` code blocks with Copy (and Preview for html/svg), `inline code`, **bold**
+function render(text) {
+  const parts = text.split("```");
+  let html = "";
+  parts.forEach((p, i) => {
+    if (i % 2 === 0) {
+      if (i > 0) p = p.replace(/^\n/, "");
+      if (i < parts.length - 1) p = p.replace(/\n$/, "");
+      html += escapeHtml(p).replace(/`([^`\n]+)`/g, '<code class="inline">$1</code>').replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    } else {
+      const nl = p.indexOf("\n");
+      const lang = nl >= 0 ? p.slice(0, nl).trim().toLowerCase() : "";
+      const code = nl >= 0 ? p.slice(nl + 1) : p;
+      const art = ["html", "htm", "svg"].includes(lang) && i < parts.length - 1;
+      html += "<pre>" + (art ? '<button class="preview">Preview</button>' : "") + '<button class="copy">Copy</button><code>' + escapeHtml(code.replace(/\n$/, "")) + "</code></pre>";
+    }
+  });
+  return html;
+}
+
+function bubble(who, cls) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.innerHTML = '<div class="who">' + who + '</div><div class="body"></div>';
+  $("log").appendChild(d);
+  return d.querySelector(".body");
+}
+function scroll() { const l = $("log"); l.scrollTop = l.scrollHeight; }
+function addYou(t) { bubble("You", "you").textContent = t; scroll(); }
+function addJcool(t) { bubble("JCool", "jcool").innerHTML = render(t); scroll(); }
+
+function openPreview(code) {
+  const m = code.match(/<!--\s*title:\s*(.+?)\s*-->/);
+  $("vtitle").textContent = m ? m[1] : "Preview";
+  let html = code;
+  if (code.trim().startsWith("<svg")) html = "<!DOCTYPE html><html><body style='margin:0;display:grid;place-items:center;min-height:100vh'>" + code + "</body></html>";
+  $("vframe").srcdoc = html;
+  $("viewer").classList.remove("hidden");
+}
+$("vclose").onclick = () => { $("viewer").classList.add("hidden"); $("vframe").srcdoc = ""; };
+
+$("log").addEventListener("click", (e) => {
+  if (e.target.classList.contains("preview")) { openPreview(e.target.parentElement.querySelector("code").innerText); return; }
+  if (e.target.classList.contains("copy")) {
+    const code = e.target.parentElement.querySelector("code").innerText;
+    const done = () => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200); };
+    if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, () => {});
+  }
+});
+
+// keep the conversation small enough for the brain's 4096-token memory
+function trimmed() {
+  let msgs = history.slice();
+  let chars = msgs.reduce((n, m) => n + m.content.length, 0);
+  while (msgs.length > 1 && chars > 9000) { chars -= msgs[0].content.length; msgs.shift(); }
+  if (msgs.length && msgs[0].role === "assistant") msgs.shift();
+  return [{ role: "system", content: SYSTEM }, ...msgs];
+}
+
+async function send() {
+  if (busy) { stopFlag = true; try { engine.interruptGenerate(); } catch (e) {} return; }
+  const text = $("box").value.trim();
+  if (!text || !engine) return;
+  $("box").value = ""; grow();
+  addYou(text);
+  history.push({ role: "user", content: text });
+  const body = bubble("JCool", "jcool");
+  body.innerHTML = '<span class="thinking">thinking...</span>';
+  scroll();
+  busy = true; stopFlag = false; $("send").textContent = "Stop";
+  let answer = "";
+  try {
+    const chunks = await engine.chat.completions.create({ messages: trimmed(), stream: true, temperature: 0.4, max_tokens: 1500 });
+    let last = 0;
+    for await (const c of chunks) {
+      answer += (c.choices[0] && c.choices[0].delta && c.choices[0].delta.content) || "";
+      if (stopFlag) break;
+      const now = performance.now();
+      if (now - last > 80) { body.innerHTML = render(answer || "..."); scroll(); last = now; }
+    }
+  } catch (e) {
+    answer += "\n[JCool's brain hit a problem: " + (e && e.message || e) + "]";
+  }
+  if (!answer) answer = "[No answer - try again.]";
+  body.innerHTML = render(answer);
+  history.push({ role: "assistant", content: answer });
+  busy = false; $("send").textContent = "Send";
+  scroll();
+}
+
+function grow() { const b = $("box"); b.style.height = "auto"; b.style.height = Math.min(b.scrollHeight, window.innerHeight * 0.4) + "px"; }
+
+$("unlock").onclick = unlock;
+$("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
+$("send").onclick = send;
+$("box").addEventListener("input", grow);
+$("box").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); }
+});
+$("newchat").onclick = async () => {
+  if (busy) { stopFlag = true; try { engine.interruptGenerate(); } catch (e) {} }
+  history = []; $("log").innerHTML = "";
+  try { await engine.resetChat(); } catch (e) {}
+  addJcool("New chat. What can I help with?");
+};
+
+// ---------- settings menu ----------
+$("menubtn").onclick = async () => {
+  let info = "Brain: " + BRAINS[brainKey].name + ".";
+  try {
+    const est = await navigator.storage.estimate();
+    info += " JCool is using " + (est.usage / 1e9).toFixed(1) + " GB on this iPad.";
+  } catch (e) {}
+  $("minfo").textContent = info;
+  $("switchbrain").textContent = brainKey === "big" ? "Switch to the smaller, faster brain" : "Switch to the bigger, smarter brain";
+  $("menu").classList.remove("hidden");
+};
+$("mclose").onclick = () => $("menu").classList.add("hidden");
+$("switchbrain").onclick = async () => {
+  $("menu").classList.add("hidden");
+  if (engine) { try { await engine.unload(); } catch (e) {} engine = null; }
+  brainKey = brainKey === "big" ? "small" : "big"; store.set("jcool_brain", brainKey);
+  startSetup();
+};
+$("delbrain").onclick = async () => {
+  if (!confirm("Delete JCool's brain from this iPad? You'd need to download it again (Wi-Fi) to use JCool.")) return;
+  $("menu").classList.add("hidden");
+  if (engine) { try { await engine.unload(); } catch (e) {} engine = null; }
+  for (const k of Object.keys(BRAINS)) for (const id of [BRAINS[k].f16, BRAINS[k].f32]) {
+    try { await webllm.deleteModelAllInfoInCache(id); } catch (e) {}
+  }
+  $("log").innerHTML = ""; history = [];
+  startSetup();
+};
+$("lock").onclick = async () => {
+  try { sessionStorage.removeItem("jcool_ok"); } catch (e) {}
+  if (engine) { try { await engine.unload(); } catch (e) {} engine = null; }
+  $("menu").classList.add("hidden"); $("log").innerHTML = ""; history = [];
+  show("login");
+};
+
+// offline: the page itself is kept by the service worker; the brain is kept by WebLLM's cache
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+let ok = false;
+try { ok = sessionStorage.getItem("jcool_ok") === "1"; } catch (e) {}
+if (ok) startSetup(); else show("login");
+</script>
+</body>
+</html>
