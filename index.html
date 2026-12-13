@@ -137,7 +137,11 @@ const PASS_HASH = "0646b43f79aa407ef39966158ed4bc9505e009b8c175ba3970f87b2599258
 const BRAINS = {
   big:   { name: "JCool brain (3B coder)", size: "about 1.7 GB", f16: "Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC",   f32: "Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC" },
   small: { name: "JCool mini brain (1.5B coder)", size: "about 0.9 GB", f16: "Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC", f32: "Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC" },
+  tiny:  { name: "JCool tiny brain (0.5B coder)", size: "about 0.3 GB", f16: "Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC", f32: "Qwen2.5-Coder-0.5B-Instruct-q4f32_1-MLC" },
 };
+const ORDER = ["big", "small", "tiny"];
+const NEXT = { big: "small", small: "tiny", tiny: "big" };
+const CHAT_OPTS = { context_window_size: 2048 };   // smaller memory so it fits in the iPad's graphics memory
 
 const SYSTEM = `You are JCool, an AI assistant made by Sethuraman Studios, running entirely on the user's iPad. You specialise in code - Sethuraman Studios is a game engine built on Godot 4.7, so GDScript matters most, but you know every language - and you are also happy to help with anything else: questions, explanations, writing, ideas, maths, planning, homework help and everyday chat.
 Be friendly, clear and practical. Keep answers short unless the person wants detail. When there is code, put it in fenced code blocks with the language name.
@@ -155,6 +159,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
 };
 let brainKey = store.get("jcool_brain", "big");
+if (!BRAINS[brainKey]) brainKey = "big";
 
 function show(which) {
   for (const s of ["login", "setup", "chat"]) $(s).classList.toggle("hidden", s !== which);
@@ -209,7 +214,9 @@ async function startSetup() {
   }
   $("go").classList.remove("hidden"); $("small").classList.remove("hidden");
   const b = BRAINS[brainKey];
-  $("small").textContent = brainKey === "big" ? "Use the smaller, faster brain instead" : "Use the bigger, smarter brain instead";
+  $("small").textContent = { big: "Use the smaller, faster brain instead", small: "Use the tiny brain instead (for older iPads)", tiny: "Try the big, smartest brain again" }[brainKey];
+  let note = ""; try { note = sessionStorage.getItem("jcool_note") || ""; sessionStorage.removeItem("jcool_note"); } catch (e) {}
+  if (note) $("serr").textContent = note;
   let cached = false;
   try { cached = await webllm.hasModelInCache(modelId()); } catch (e) {}
   if (cached) {
@@ -236,28 +243,42 @@ async function loadBrain() {
         $("pbar").style.width = Math.round((p.progress || 0) * 100) + "%";
         $("ptext").textContent = p.text || "";
       },
-    });
+    }, CHAT_OPTS);
     $("go").disabled = false;
     openChat();
   } catch (e) {
-    $("go").disabled = false; $("go").classList.remove("hidden"); $("go").textContent = "Try again";
-    $("small").classList.remove("hidden");
     const msg = String(e && e.message || e);
-    if (/fetch|network|Failed to fetch|NetworkError/i.test(msg))
+    engine = null;
+    if (/fetch|network|Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+      $("go").disabled = false; $("go").classList.remove("hidden"); $("go").textContent = "Try again";
+      $("small").classList.remove("hidden");
+      $("go").onclick = () => location.reload();
       $("serr").textContent = "The download stopped (no internet?). Connect to Wi-Fi and tap Try again - it carries on where it stopped.";
-    else if (/memory|OOM|device lost|lost/i.test(msg))
-      $("serr").textContent = "The iPad ran out of memory for this brain. Close other apps and try again, or use the smaller brain.";
-    else $("serr").textContent = "Something went wrong: " + msg;
+    } else if (/dispose|memory|OOM|lost|buffer|alloc|exceed|limit/i.test(msg) && brainKey !== "tiny") {
+      // too big for this iPad's graphics memory: remove it and step down to the next smaller brain
+      const failed = modelId(), from = BRAINS[brainKey].name;
+      try { await webllm.deleteModelAllInfoInCache(failed); } catch (x) {}
+      brainKey = NEXT[brainKey]; store.set("jcool_brain", brainKey);
+      try { sessionStorage.setItem("jcool_note", from + " was too big for this iPad's memory, so JCool switched to the " + BRAINS[brainKey].name + "."); } catch (x) {}
+      location.reload();
+    } else {
+      $("go").disabled = false; $("go").classList.remove("hidden"); $("go").textContent = "Try again";
+      $("small").classList.remove("hidden");
+      $("go").onclick = () => location.reload();
+      $("serr").textContent = /dispose|memory|OOM|lost/i.test(msg)
+        ? "This iPad doesn't have enough free memory right now. Close other apps (swipe them away) and tap Try again."
+        : "Something went wrong: " + msg;
+    }
   }
 }
 
 $("go").onclick = loadBrain;
-$("small").onclick = () => { brainKey = brainKey === "big" ? "small" : "big"; store.set("jcool_brain", brainKey); startSetup(); };
+$("small").onclick = () => { brainKey = NEXT[brainKey]; store.set("jcool_brain", brainKey); location.reload(); };
 
 // ---------- 3. chat ----------
 function openChat() {
   show("chat");
-  $("light").textContent = "on this iPad" + (brainKey === "small" ? " (mini)" : "");
+  $("light").textContent = "on this iPad" + ({ big: "", small: " (mini)", tiny: " (tiny)" })[brainKey];
   if (!$("log").children.length)
     addJcool("Hi, I'm JCool! I'm running right here on your iPad, so I work even when the laptop is off. Code is my speciality, but ask me anything. Ask me for a web page or mini game and you'll get a Preview button.");
   setTimeout(() => $("box").focus(), 50);
@@ -319,7 +340,7 @@ $("log").addEventListener("click", (e) => {
 function trimmed() {
   let msgs = history.slice();
   let chars = msgs.reduce((n, m) => n + m.content.length, 0);
-  while (msgs.length > 1 && chars > 9000) { chars -= msgs[0].content.length; msgs.shift(); }
+  while (msgs.length > 1 && chars > 4000) { chars -= msgs[0].content.length; msgs.shift(); }
   if (msgs.length && msgs[0].role === "assistant") msgs.shift();
   return [{ role: "system", content: SYSTEM }, ...msgs];
 }
@@ -337,7 +358,7 @@ async function send() {
   busy = true; stopFlag = false; $("send").textContent = "Stop";
   let answer = "";
   try {
-    const chunks = await engine.chat.completions.create({ messages: trimmed(), stream: true, temperature: 0.4, max_tokens: 1500 });
+    const chunks = await engine.chat.completions.create({ messages: trimmed(), stream: true, temperature: 0.4, max_tokens: 900 });
     let last = 0;
     for await (const c of chunks) {
       answer += (c.choices[0] && c.choices[0].delta && c.choices[0].delta.content) || "";
@@ -379,15 +400,15 @@ $("menubtn").onclick = async () => {
     info += " JCool is using " + (est.usage / 1e9).toFixed(1) + " GB on this iPad.";
   } catch (e) {}
   $("minfo").textContent = info;
-  $("switchbrain").textContent = brainKey === "big" ? "Switch to the smaller, faster brain" : "Switch to the bigger, smarter brain";
+  $("switchbrain").textContent = "Switch to the " + BRAINS[NEXT[brainKey]].name;
   $("menu").classList.remove("hidden");
 };
 $("mclose").onclick = () => $("menu").classList.add("hidden");
 $("switchbrain").onclick = async () => {
   $("menu").classList.add("hidden");
   if (engine) { try { await engine.unload(); } catch (e) {} engine = null; }
-  brainKey = brainKey === "big" ? "small" : "big"; store.set("jcool_brain", brainKey);
-  startSetup();
+  brainKey = NEXT[brainKey]; store.set("jcool_brain", brainKey);
+  location.reload();
 };
 $("delbrain").onclick = async () => {
   if (!confirm("Delete JCool's brain from this iPad? You'd need to download it again (Wi-Fi) to use JCool.")) return;
@@ -396,8 +417,7 @@ $("delbrain").onclick = async () => {
   for (const k of Object.keys(BRAINS)) for (const id of [BRAINS[k].f16, BRAINS[k].f32]) {
     try { await webllm.deleteModelAllInfoInCache(id); } catch (e) {}
   }
-  $("log").innerHTML = ""; history = [];
-  startSetup();
+  location.reload();
 };
 $("lock").onclick = async () => {
   try { sessionStorage.removeItem("jcool_ok"); } catch (e) {}
@@ -407,7 +427,7 @@ $("lock").onclick = async () => {
 };
 
 // offline: the page itself is kept by the service worker; the brain is kept by WebLLM's cache
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
 
 let ok = false;
 try { ok = sessionStorage.getItem("jcool_ok") === "1"; } catch (e) {}
